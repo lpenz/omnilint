@@ -33,15 +33,17 @@ jobs:
       - name: Resolve omnilint ref
         id: ref
         env:
-          WORKFLOW_REF: ${{ github.workflow_ref }}
+          # github.workflow_ref points at the caller in reusable workflows;
+          # job.workflow_ref points at this workflow's own definition.
+          WORKFLOW_REF: ${{ job.workflow_ref }}
         run: |
           set -euo pipefail
-          ref="${WORKFLOW_REF##*@}"
-          if [[ "${ref}" == "${WORKFLOW_REF}" ]]; then
-            ref="main"
+          ref="main"
+          if [[ "${WORKFLOW_REF}" == *@* ]]; then
+            ref="${WORKFLOW_REF##*@}"
+            ref="${ref#refs/heads/}"
+            ref="${ref#refs/tags/}"
           fi
-          ref="${ref#refs/heads/}"
-          ref="${ref#refs/tags/}"
           echo "ref=${ref}" >> "${GITHUB_OUTPUT}"
       - name: Run omnilint
         env:

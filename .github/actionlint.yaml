@@ -1,0 +1,7 @@
+---
+# actionlint does not know the job.workflow_* context properties yet:
+# https://github.com/rhysd/actionlint/issues/757
+paths:
+  .github/workflows/omnilint.yml:
+    ignore:
+      - 'property "workflow_ref" is not defined in object type'
