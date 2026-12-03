@@ -80,7 +80,7 @@ pub fn run_repository_git_with_config(files: &[(&str, &str)], config_contents: &
 
 /// Initializes a git repository in the given directory and commits
 /// everything in it, so that the files are tracked.
-fn init_git_repo(dir: &Path) {
+pub fn init_git_repo(dir: &Path) {
     for args in [
         &["init", "-q", "-b", "main"][..],
         &["add", "-A"][..],

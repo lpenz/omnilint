@@ -98,17 +98,11 @@ async fn run(args: cli::Cli) -> Result<(), Box<dyn Error>> {
     let format = args.format;
     let run_result: Result<(), OmnilintError> = match args.command {
         cli::Commands::Files { files } => {
-            let mut streams: Vec<Pin<Box<dyn Stream<Item = Entry>>>> = Vec::new();
-            for file in &files {
-                if !config.is_ignored(file) {
-                    push_stream(&mut linters, &mut streams, file)?;
-                }
-            }
-            run_streams(streams, format).await
+            run_paths(&mut linters, &config, tokio_stream::iter(files), format).await?
         }
         cli::Commands::Repository => {
             let files = repo::git_ls_files()?;
-            run_repository(&mut linters, &config, files, format).await?
+            run_paths(&mut linters, &config, files, format).await?
         }
         cli::Commands::Inventory => run_inventory(&linters).await,
     };
@@ -177,24 +171,21 @@ async fn get_version(executable: &str) -> String {
     raw.lines().next().unwrap_or(raw).to_string()
 }
 
-/// Creates a stream that lints the given file and pushes it into `streams`,
-/// if there is a linter for its file type.
-fn push_stream(
-    linters: &mut Linters,
-    streams: &mut Vec<Pin<Box<dyn Stream<Item = Entry>>>>,
-    file: &Path,
-) -> color_eyre::Result<()> {
-    if let Some(stream) = linters.stream_for_file(file)? {
-        streams.push(stream);
-    }
-    Ok(())
-}
+/// Maximum number of files whose linters may run at the same time.
+///
+/// Each file can spawn several linter processes, and each process holds pipe
+/// file descriptors while it runs. Without a bound, a large repository can
+/// have hundreds of processes running concurrently and exhaust the open-file
+/// limit of the process (resulting in `EMFILE`, "Too many open files"). New
+/// files are only started as earlier ones finish.
+const MAX_CONCURRENT_FILES: usize = 16;
 
 /// Lints each file of the given stream as soon as it is produced, running
-/// all the linters in parallel, and prints the resulting [`Entry`] values to
-/// stderr. Returns [`OmnilintError::Findings`] if any entry was emitted, or
-/// a runtime error from the linter infrastructure.
-async fn run_repository(
+/// up to [`MAX_CONCURRENT_FILES`] files' linters in parallel, and prints the
+/// resulting [`Entry`] values to stderr. Returns
+/// [`OmnilintError::Findings`] if any entry was emitted, or a runtime error
+/// from the linter infrastructure.
+async fn run_paths(
     linters: &mut Linters,
     config: &config::Config,
     files: impl Stream<Item = PathBuf> + Unpin,
@@ -209,6 +200,13 @@ async fn run_repository(
             match files.next().await {
                 Some(file) => add_file(linters, config, &mut streams, &mut next_id, &file)?,
                 None => break,
+            }
+        } else if streams.len() >= MAX_CONCURRENT_FILES {
+            // All the concurrency slots are taken, so wait for a stream to
+            // produce a result before starting linters for another file.
+            if let Some((_, entry)) = streams.next().await {
+                eprintln!("{}", entry.format_output(format));
+                issues += 1;
             }
         } else {
             tokio::select! {
@@ -253,28 +251,6 @@ fn add_file(
         *next_id += 1;
     }
     Ok(())
-}
-
-/// Lints all the given streams in parallel, printing the resulting
-/// [`Entry`] values to stderr. Returns [`OmnilintError::Findings`] if any
-/// entry was emitted.
-async fn run_streams(
-    streams: Vec<Pin<Box<dyn Stream<Item = Entry>>>>,
-    format: OutputFormat,
-) -> Result<(), OmnilintError> {
-    let merged = streams.into_iter().reduce(|a, b| Box::pin(a.merge(b)));
-    let mut issues = 0;
-    if let Some(mut merged) = merged {
-        while let Some(entry) = merged.next().await {
-            eprintln!("{}", entry.format_output(format));
-            issues += 1;
-        }
-    }
-    if issues > 0 {
-        Err(OmnilintError::Findings)
-    } else {
-        Ok(())
-    }
 }
 
 #[cfg(test)]
