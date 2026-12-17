@@ -26,6 +26,9 @@
 //! the `<file>` part is discarded, since proselint reports the resolved
 //! absolute path of the file, which may differ from the path that omnilint
 //! was called with.
+//!
+//! The `typography.symbols.curly_quotes` check is ignored: omnilint does not
+//! require UTF-8 curly quotes in Markdown files, so ASCII quotes are allowed.
 
 use crate::entry::Entry;
 use crate::linters::{CommandLinter, Linters, Spec, into_entries};
@@ -63,6 +66,9 @@ impl MarkdownProselint {
         let col_num: u32 = parts.get(2)?.trim().parse().ok()?;
         let check_and_msg = parts.get(3)?.trim();
         let (check, msg) = check_and_msg.split_once(':').unwrap_or((check_and_msg, ""));
+        if check == "typography.symbols.curly_quotes" {
+            return None;
+        }
         let msg = format!("{check}: {}", msg.trim());
         Some(Entry::new_line_col(filename, "proselint", &msg, line_num, col_num).unwrap())
     }
@@ -111,6 +117,15 @@ mod tests {
             entry.to_string(),
             "text.md:1: [proselint] uncomparables: message"
         );
+    }
+
+    #[test]
+    fn parse_line_ignores_curly_quotes() {
+        assert!(MarkdownProselint::parse_line(
+            Path::new("text.md"),
+            "text.md:1:9: typography.symbols.curly_quotes: Use curly quotes “”, not straight quotes \"\".",
+        )
+        .is_none());
     }
 
     #[test]
