@@ -1,4 +1,5 @@
 /target/
+/result
 work-obj93.cf
 __pycache__/
 *.py[cod]
