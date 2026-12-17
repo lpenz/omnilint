@@ -390,3 +390,19 @@ pub fn run_inventory_with_config_and_empty_path(config_contents: &str, code: i32
     let output = command.assert().code(code).stdout("");
     String::from_utf8_lossy(&output.get_output().stderr).to_string()
 }
+
+/// Runs `omnilint inventory` with the given extra args and returns its stderr.
+///
+/// Asserts that omnilint exits with the given status code.
+pub fn run_inventory_with_args(args: &[&str], code: i32) -> String {
+    let mut cmd = Command::cargo_bin("omnilint").unwrap();
+    let mut command = cmd
+        .current_dir(fixtures_dir())
+        .env_remove("OMNILINT_CONFIG");
+    for arg in args {
+        command = command.arg(arg);
+    }
+    command = command.arg("inventory");
+    let output = command.assert().code(code).stdout("");
+    String::from_utf8_lossy(&output.get_output().stderr).to_string()
+}

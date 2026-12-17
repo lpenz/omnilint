@@ -200,6 +200,10 @@ nix-instantiate      wanted     not found
 toml-parse           wanted     built-in
 ```
 
+The output respects `--format`: `json` emits one JSON object per linter
+(`kind: "inventory"`, with `name`, `mode` and `version`), and
+`github-workflow` emits a `::notice::` line per linter.
+
 ### Output format
 
 Findings are printed to stderr in the format:

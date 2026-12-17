@@ -54,3 +54,19 @@ fn inventory_wanted_not_found_still_exits_zero() {
     // default mode is wanted, so a missing linter is not an error
     common::run_inventory_with_config_and_empty_path("", 0);
 }
+
+#[test]
+fn inventory_json_format() {
+    let output = common::run_inventory_with_args(&["--format", "json"], 0);
+    assert!(output.contains("\"kind\":\"inventory\""));
+    assert!(output.contains("\"name\":\"shellcheck\""));
+    assert!(output.contains("\"mode\":"));
+    assert!(output.contains("\"version\":"));
+}
+
+#[test]
+fn inventory_github_workflow_format() {
+    let output = common::run_inventory_with_args(&["--format", "github-workflow"], 0);
+    assert!(output.contains("::notice::"));
+    assert!(output.contains("shellcheck"));
+}

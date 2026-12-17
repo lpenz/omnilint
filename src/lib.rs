@@ -104,7 +104,7 @@ async fn run(args: cli::Cli) -> Result<(), Box<dyn Error>> {
             let files = repo::git_ls_files()?;
             run_paths(&mut linters, &config, files, format).await?
         }
-        cli::Commands::Inventory => run_inventory(&linters).await,
+        cli::Commands::Inventory => run_inventory(&linters, format).await,
     };
     run_result.map_err(|error| Box::new(error) as Box<dyn Error>)
 }
@@ -115,7 +115,7 @@ async fn run(args: cli::Cli) -> Result<(), Box<dyn Error>> {
 /// Prints a message to stderr for each [`LinterMode::Required`] linter that
 /// was not found, and returns [`OmnilintError::MissingRequiredLinters`] if
 /// any were missing.
-async fn run_inventory(linters: &Linters) -> Result<(), OmnilintError> {
+async fn run_inventory(linters: &Linters, format: OutputFormat) -> Result<(), OmnilintError> {
     let mut missing_required = 0;
     for &name in ALL_LINTERS {
         let mode = linters.resolve_mode(name);
@@ -126,11 +126,33 @@ async fn run_inventory(linters: &Linters) -> Result<(), OmnilintError> {
             get_version(executable.as_ref()).await
         };
         if mode == LinterMode::Required && version == "not found" {
-            eprintln!("error: required linter '{name}' not found");
+            if format != OutputFormat::Json {
+                eprintln!("error: required linter '{name}' not found");
+            }
             missing_required += 1;
         }
-        let mode = mode.to_string();
-        eprintln!("{name:<20} {mode:<11} {version}");
+        let mode_str = mode.to_string();
+        match format {
+            OutputFormat::Default => {
+                eprintln!("{name:<20} {mode_str:<11} {version}");
+            }
+            OutputFormat::GithubWorkflow => {
+                let msg = format!("{name} ({mode_str}) {version}");
+                eprintln!("::notice::{msg}");
+            }
+            OutputFormat::Json => {
+                let obj = serde_json::json!({
+                    "kind": "inventory",
+                    "name": name,
+                    "mode": mode_str,
+                    "version": version,
+                });
+                eprintln!(
+                    "{}",
+                    serde_json::to_string(&obj).expect("serializing strings cannot fail")
+                );
+            }
+        }
     }
     if missing_required > 0 {
         Err(OmnilintError::MissingRequiredLinters)
