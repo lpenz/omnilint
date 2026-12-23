@@ -27,8 +27,10 @@
 //! absolute path of the file, which may differ from the path that omnilint
 //! was called with.
 //!
-//! The `typography.symbols.curly_quotes` check is ignored: omnilint does not
-//! require UTF-8 curly quotes in Markdown files, so ASCII quotes are allowed.
+//! Proselint `typography.symbols.*` checks that require non-ASCII symbols are
+//! ignored: omnilint does not require UTF-8 punctuation in Markdown files, so
+//! ASCII forms like `"..."`, `...`, `(c)`, `(tm)`, `(r)`, and `2 x 4` are
+//! allowed. The `typography.symbols.sentence_spacing` check is left enabled.
 
 use crate::entry::Entry;
 use crate::linters::{CommandLinter, Linters, Spec, into_entries};
@@ -66,7 +68,14 @@ impl MarkdownProselint {
         let col_num: u32 = parts.get(2)?.trim().parse().ok()?;
         let check_and_msg = parts.get(3)?.trim();
         let (check, msg) = check_and_msg.split_once(':').unwrap_or((check_and_msg, ""));
-        if check == "typography.symbols.curly_quotes" {
+        if matches!(
+            check,
+            "typography.symbols.curly_quotes"
+                | "typography.symbols.ellipsis"
+                | "typography.symbols.copyright"
+                | "typography.symbols.trademark"
+                | "typography.symbols.multiplication"
+        ) {
             return None;
         }
         let msg = format!("{check}: {}", msg.trim());
@@ -126,6 +135,26 @@ mod tests {
             "text.md:1:9: typography.symbols.curly_quotes: Use curly quotes “”, not straight quotes \"\".",
         )
         .is_none());
+    }
+
+    #[test]
+    fn parse_line_ignores_ellipsis() {
+        assert!(MarkdownProselint::parse_line(
+            Path::new("text.md"),
+            "text.md:1:9: typography.symbols.ellipsis: '...' is an approximation, use the ellipsis symbol '…'.",
+        )
+        .is_none());
+    }
+
+    #[test]
+    fn parse_line_ignores_utf8_symbol_checks() {
+        for line in [
+            "text.md:1:9: typography.symbols.copyright: (c) is a goofy alphabetic approximation, use the symbol ©.",
+            "text.md:1:9: typography.symbols.trademark: (TM) is a goofy alphabetic approximation, use the symbol ™.",
+            "text.md:1:9: typography.symbols.multiplication: Use the multiplication symbol ×, not the letter x.",
+        ] {
+            assert!(MarkdownProselint::parse_line(Path::new("text.md"), line).is_none());
+        }
     }
 
     #[test]
