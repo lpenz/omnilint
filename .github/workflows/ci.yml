@@ -99,3 +99,12 @@ jobs:
           push: ${{ needs.info.outputs.version_docker_ci != 'null' }}
           tags: |-
             ${{ github.repository }}:${{ needs.info.outputs.version_docker_ci }}
+      - name: Update Docker Hub description
+        if: needs.info.outputs.version_docker_ci != 'null'
+        uses: peter-evans/dockerhub-description@v5.0.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: ${{ github.repository }}
+          readme-filepath: ./README.md
+          enable-url-completion: true
